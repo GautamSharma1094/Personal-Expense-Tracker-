@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="text-center py-5">
+    <h1>{{ message }}</h1>
+    <p class="lead">Track your spending, understand your habits.</p>
+    {% if not user.is_authenticated %}
+    <a href="{% url 'register' %}" class="btn btn-primary">Get started</a>
+    {% endif %}
+</div>
+{% endblock %}

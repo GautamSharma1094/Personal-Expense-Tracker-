@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="mb-0 fw-bold">Hello, {{ user.username }}</h3>
+        <div class="text-muted">Here is how your spending looks.</div>
+    </div>
+    <a href="{% url 'add_expense' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Add expense</a>
+</div>
+
+<div class="card ai-card mb-4">
+    <div class="card-body">
+        <div class="fw-semibold mb-2"><i class="bi bi-stars me-1"></i>Add by sentence</div>
+        <form method="post" action="{% url 'ai_parse_expense' %}" class="d-flex gap-2" id="ai-form">
+            {% csrf_token %}
+            <input type="text" name="text" maxlength="300" class="form-control" placeholder="e.g. spent 450 on dinner yesterday" required>
+            <button type="submit" class="btn btn-light" id="ai-button">Parse</button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card stat-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon indigo"><i class="bi bi-cash-stack"></i></div>
+                <div>
+                    <div class="card-title-sm">Total (current filter)</div>
+                    <div class="stat-value">₹{{ filtered_total|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="stat-icon green"><i class="bi bi-calendar-month"></i></div>
+                <div>
+                    <div class="card-title-sm">This month</div>
+                    <div class="stat-value">₹{{ month_total|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="card-title-sm mb-2">Top categories</div>
+                {% for row in by_category|slice:":4" %}
+                <div class="d-flex justify-content-between small mb-1">
+                    <span>{{ row.name }}</span>
+                    <span class="fw-semibold">₹{{ row.total|floatformat:2 }}</span>
+                </div>
+                {% empty %}
+                <div class="text-muted small">No data yet</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="card-title-sm mb-3">Monthly spending</div>
+                <canvas id="monthlyChart" height="140"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="card-title-sm mb-3">By category</div>
+                <canvas id="categoryChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ chart_data|json_script:"chart-data" }}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">Category</label>
+                <select name="category" class="form-select">
+                    <option value="">All</option>
+                    {% for c in category_options %}
+                    <option value="{{ c.id }}" {% if c.selected %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">From</label>
+                <input type="date" name="start" value="{{ start }}" class="form-control">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">To</label>
+                <input type="date" name="end" value="{{ end }}" class="form-control">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Sort by</label>
+                <select name="sort" class="form-select">
+                    {% for value, label in sort_options %}
+                    <option value="{{ value }}"{% if value == sort %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for expense in expenses %}
+                <tr>
+                    <td class="text-muted">{{ expense.date|date:"d M Y" }}</td>
+                    <td class="fw-medium">{{ expense.title }}</td>
+                    <td>{% if expense.category %}<span class="badge-soft">{{ expense.category }}</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                    <td class="text-end fw-semibold">₹{{ expense.amount|floatformat:2 }}</td>
+                    <td class="text-end">
+                        <a href="{% url 'edit_expense' expense.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+                        <a href="{% url 'delete_expense' expense.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-5">No expenses match your filters.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const data = JSON.parse(document.getElementById('chart-data').textContent);
+    const palette = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#8b5cf6', '#ec4899', '#84cc16'];
+
+    new Chart(document.getElementById('monthlyChart'), {
+        type: 'line',
+        data: {
+            labels: data.monthly_labels,
+            datasets: [{
+                label: 'Spent',
+                data: data.monthly_values,
+                borderColor: '#4f46e5',
+                backgroundColor: 'rgba(79, 70, 229, 0.12)',
+                fill: true,
+                tension: 0.35,
+                pointRadius: 4,
+                pointBackgroundColor: '#4f46e5'
+            }]
+        },
+        options: {
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+        }
+    });
+
+    new Chart(document.getElementById('categoryChart'), {
+        type: 'doughnut',
+        data: {
+            labels: data.category_labels,
+            datasets: [{ data: data.category_values, backgroundColor: palette, borderWidth: 2, borderColor: '#fff' }]
+        },
+        options: { cutout: '62%', plugins: { legend: { position: 'bottom' } } }
+    });
+
+    document.getElementById('ai-form').addEventListener('submit', function () {
+        const b = document.getElementById('ai-button');
+        b.disabled = true;
+        b.textContent = 'Thinking...';
+    });
+</script>
+{% endblock %}
